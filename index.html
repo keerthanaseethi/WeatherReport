@@ -2,31 +2,30 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Weather Report App</title>
+  <title>Weather Map App</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
   <style>
     body {
       font-family: Arial, sans-serif;
       background: linear-gradient(to right, #4facfe, #00f2fe);
       text-align: center;
-      padding: 40px;
+      padding: 20px;
       color: #fff;
     }
-    h1 {
-      margin-bottom: 20px;
-    }
+    h1 { margin-bottom: 10px; }
     .weather-container {
       background: rgba(255, 255, 255, 0.2);
-      padding: 20px;
+      padding: 15px;
       border-radius: 15px;
       width: 350px;
-      margin: auto;
+      margin: 20px auto;
       box-shadow: 0 8px 15px rgba(0, 0, 0, 0.3);
     }
     input {
       padding: 10px;
       border: none;
       border-radius: 8px;
-      width: 70%;
+      width: 65%;
     }
     button {
       padding: 10px 15px;
@@ -37,46 +36,116 @@
       color: white;
       cursor: pointer;
     }
-    button:hover {
-      background: #e68900;
+    button:hover { background: #e68900; }
+    #map {
+      height: 400px;
+      width: 90%;
+      max-width: 800px;
+      border-radius: 15px;
+      margin: 20px auto;
     }
     .result {
-      margin-top: 20px;
+      margin-top: 15px;
       font-size: 18px;
     }
   </style>
 </head>
 <body>
-  <h1>🌤 Weather Report</h1>
+  <h1>🌤 Weather Report with Map</h1>
+
   <div class="weather-container">
     <input type="text" id="cityInput" placeholder="Enter city name">
-    <button onclick="getWeather()">Get Weather</button>
-    <div class="result" id="result"></div>
+    <button onclick="getWeatherByCity()">Get Weather</button>
+    <div class="result" id="result">Enter a city or click on the map 🌎</div>
   </div>
 
-  <script>
-    async function getWeather() {
-      const city = document.getElementById("cityInput").value;
-      const apiKey = "12d8c2b0d9709a5eab4cacdbcabb0a81"; // <-- Replace with your OpenWeatherMap API key
-      const url = `https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=${apiKey}&units=metric`;
+  <div id="map"></div>
 
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+  <script>
+    const apiKey = "12d8c2b0d9709a5eab4cacdbcabb0a81"; // Replace with your OpenWeatherMap API key
+    let currentMarker = null; // To track last clicked marker
+
+    // Initialize map
+    const map = L.map('map', {
+      center: [20.5937, 78.9629], // India center
+      zoom: 5,
+      minZoom: 2,
+      maxZoom: 18,
+      worldCopyJump: false
+    });
+
+    // Add OpenStreetMap tiles
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "© OpenStreetMap contributors",
+      noWrap: true,
+      bounds: [[-90, -180], [90, 180]]
+    }).addTo(map);
+
+    // Fetch weather by city
+    async function getWeatherByCity() {
+      const city = document.getElementById("cityInput").value;
+      if (!city) return;
+      const url = `https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=${apiKey}&units=metric`;
+      fetchWeather(url);
+    }
+
+    // Fetch weather by coordinates
+    async function getWeatherByCoords(lat, lon) {
+      const url = `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${apiKey}&units=metric`;
+      fetchWeather(url);
+    }
+
+    // Common weather fetcher
+    async function fetchWeather(url) {
       try {
         const response = await fetch(url);
-        if (!response.ok) {
-          throw new Error("City not found");
-        }
+        if (!response.ok) throw new Error("Weather not found");
         const data = await response.json();
         document.getElementById("result").innerHTML = `
-          <h3>${data.name}, ${data.sys.country}</h3>
-          <p>🌡 Temperature: ${data.main.temp} °C</p>
-          <p>🌥 Weather: ${data.weather[0].description}</p>
+          <h3>${data.name || "Unknown"}, ${data.sys.country || ""}</h3>
+          <p>🌡 Temp: ${data.main.temp} °C</p>
+          <p>🌥 ${data.weather[0].description}</p>
           <p>💧 Humidity: ${data.main.humidity}%</p>
-          <p>🌬 Wind Speed: ${data.wind.speed} m/s</p>
+          <p>🌬 Wind: ${data.wind.speed} m/s</p>
         `;
       } catch (error) {
         document.getElementById("result").innerHTML = `<p style="color:red;">❌ ${error.message}</p>`;
       }
     }
+
+    // Reverse geocoding: get city from coordinates
+    async function getCityName(lat, lon) {
+      const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json`;
+      try {
+        const response = await fetch(url);
+        const data = await response.json();
+        const city = data.address.city || data.address.town || data.address.village || data.display_name;
+        document.getElementById("cityInput").value = city;
+      } catch (error) {
+        console.log("City not found for this location");
+      }
+    }
+
+    // Map click event
+    map.on("click", function(e) {
+      const { lat, lng } = e.latlng;
+
+      // Remove previous marker
+      if (currentMarker) {
+        map.removeLayer(currentMarker);
+      }
+
+      // Add new marker
+      currentMarker = L.marker([lat, lng]).addTo(map)
+        .bindPopup(`Lat: ${lat.toFixed(2)}, Lon: ${lng.toFixed(2)}`).openPopup();
+
+      // Fetch weather
+      getWeatherByCoords(lat, lng);
+
+      // Autofill city in text field
+      getCityName(lat, lng);
+    });
   </script>
 </body>
 </html>
